@@ -1,0 +1,4 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE players(player_id TEXT PRIMARY KEY, registered_at TEXT NOT NULL);
+CREATE TABLE events(event_id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players, event_time TEXT NOT NULL, event_type TEXT NOT NULL CHECK(event_type IN ('session_start','match_start','match_end')), match_id TEXT, opponent_type TEXT CHECK(opponent_type IN ('human','bot') OR opponent_type IS NULL));
+CREATE TABLE transactions(transaction_id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players, occurred_at TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('purchase','refund','free')), amount_cents INTEGER NOT NULL, original_transaction_id TEXT REFERENCES transactions(transaction_id), CHECK((kind='purchase' AND amount_cents>0 AND original_transaction_id IS NULL) OR (kind='refund' AND amount_cents<0 AND original_transaction_id IS NOT NULL) OR (kind='free' AND amount_cents=0 AND original_transaction_id IS NULL)));
