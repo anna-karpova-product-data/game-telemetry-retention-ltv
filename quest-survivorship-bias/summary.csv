@@ -1,0 +1,8 @@
+metric,value
+cohort,2000.0
+actual_completers,859.0
+naive_median_battles,5.0
+reconstructed_crossers,1517.0
+reconstructed_crossers_median_battles,7.0
+unobserved_crossing,483.0
+km_median_battles,8.0
