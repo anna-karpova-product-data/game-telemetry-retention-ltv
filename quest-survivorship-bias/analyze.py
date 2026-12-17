@@ -1,4 +1,4 @@
-"""Reproducible synthetic quest analysis. Run: python analyze.py"""
+"""Synthetic stress test of completer-only quest metrics. Run: python analyze.py."""
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -6,40 +6,27 @@ import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent
 TARGET = 10_000
+SHARES = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
 
 def simulate(seed=42, n=2000):
+    """Full trajectories are simulation ground truth, unavailable for real quitters."""
     rng = np.random.default_rng(seed)
     rows = []
     for player in range(n):
-        skill = rng.lognormal(0, 0.55)
-        group = 'Higher damage' if skill >= 1 else 'Lower damage'
-        # Observation ends at a fixed battle horizon. Actual participation is
-        # less likely among lower-performing players (an illustrative selection).
-        participating = rng.random() < 1 / (1 + np.exp(-2.0 * np.log(skill)))
-        horizon = int(rng.integers(20, 61))
-        total = 0
-        for battle in range(1, horizon + 1):
-            damage = int(rng.gamma(4, 86 * skill))
+        skill = rng.lognormal(0, .55)
+        total, battle = 0, 0
+        while total < TARGET:
+            battle += 1
+            damage = int(rng.gamma(4, 51 * skill))
             total += damage
-            rows.append((player, group, participating, battle, damage, total))
-    return pd.DataFrame(rows, columns=['player_id', 'segment', 'participating', 'battle', 'damage', 'cumulative_damage'])
-
-
-def reconstruct(logs):
-    """First observed threshold crossing; otherwise last battle is censored."""
-    reached = logs[logs.cumulative_damage >= TARGET].groupby('player_id').head(1)
-    last = logs.groupby('player_id').tail(1)
-    result = last.set_index('player_id')[['segment', 'participating', 'battle']].rename(columns={'battle': 'duration'})
-    event_times = reached.set_index('player_id').battle
-    result['event'] = result.index.isin(event_times.index)
-    result.loc[event_times.index, 'duration'] = event_times
-    return result.reset_index()
+            rows.append((player, battle, damage, total))
+    return pd.DataFrame(rows, columns=['player_id', 'battle', 'damage', 'cumulative_damage'])
 
 
 def km(data):
-    """Discrete Kaplan–Meier, events before censoring at tied battle counts."""
-    out, survival, greenwood = [(0, len(data), 0, 0, 1.0, 1.0, 1.0)], 1.0, 0.0
+    """Discrete Kaplan–Meier; tied completions precede censoring."""
+    out, survival, greenwood = [(0, len(data), 0, 0, 1., 1., 1.)], 1., 0.
     for t in sorted(data.duration.unique()):
         n = int((data.duration >= t).sum())
         d = int(((data.duration == t) & data.event).sum())
@@ -47,57 +34,58 @@ def km(data):
         survival *= 1 - d / n
         if d and n > d:
             greenwood += d / (n * (n - d))
-        # Log-log Greenwood intervals; endpoint cases are exact for display.
         if 0 < survival < 1:
             se = np.sqrt(greenwood) / abs(np.log(survival))
             z = np.log(-np.log(survival))
-            lower = np.exp(-np.exp(z + 1.96 * se))
-            upper = np.exp(-np.exp(z - 1.96 * se))
+            lower, upper = np.exp(-np.exp(z + 1.96 * se)), np.exp(-np.exp(z - 1.96 * se))
         else:
             lower = upper = survival
         out.append((t, n, d, c, survival, lower, upper))
     return pd.DataFrame(out, columns=['battle', 'at_risk', 'events', 'censored', 'survival', 'lower', 'upper'])
 
 
-def median(table):
-    crossing = table.loc[table.survival <= 0.5, 'battle']
-    return int(crossing.iloc[0]) if len(crossing) else None
-
-
 def main():
     logs = simulate()
-    players = reconstruct(logs)
-    completed = players[players.participating & players.event]
-    curve = km(players)
-    naive_median = float(completed.duration.median())
-    reconstructed = players[players.event]
-    km_median = median(curve)
-    summary = {'cohort': len(players), 'actual_completers': len(completed),
-               'naive_median_battles': naive_median,
-               'reconstructed_crossers': len(reconstructed),
-               'reconstructed_crossers_median_battles': float(reconstructed.duration.median()),
-               'unobserved_crossing': int((~players.event).sum()),
-               'km_median_battles': km_median}
+    truth = logs.groupby('player_id', sort=False).tail(1)[['player_id', 'battle']].rename(columns={'battle':'true_battles'})
+    truth = truth.sort_values(['true_battles', 'player_id']).reset_index(drop=True)
+    full_median = float(truth.true_battles.median())
+    results = []
+    for share in SHARES:
+        count = round(len(truth) * share / 100)
+        observed = truth.iloc[:count].true_battles
+        m = float(observed.median())
+        results.append({'completion_share_pct':share, 'completers':count, 'cohort':len(truth),
+                        'completer_median_battles':m, 'full_cohort_median_battles':full_median,
+                        'underestimate_battles':full_median-m,
+                        'relative_underestimate_pct':100*(full_median-m)/full_median})
+    scenarios = pd.DataFrame(results)
+    scenarios.to_csv(ROOT/'completion_scenarios.csv', index=False)
+    # Separate demonstration: independent administrative censoring in battle counts.
+    rng = np.random.default_rng(100)
+    horizon = rng.integers(30, 121, size=len(truth))
+    data = pd.DataFrame({'duration':np.minimum(truth.true_battles.to_numpy(), horizon),
+                         'event':truth.true_battles.to_numpy() <= horizon})
+    curve = km(data)
+    curve.to_csv(ROOT/'km_table.csv', index=False)
+    crossings = curve.loc[curve.survival <= .5, 'battle']
+    summary = {'cohort':len(truth), 'full_cohort_median_battles':full_median,
+               'independently_censored_count':int((~data.event).sum()),
+               'km_median_battles':int(crossings.iloc[0]) if len(crossings) else None}
+    pd.Series(summary, name='value').to_csv(ROOT/'summary.csv', index_label='metric')
     print(pd.Series(summary).to_string())
-    pd.Series(summary, name='value').to_csv(ROOT / 'summary.csv', index_label='metric')
-    curve.to_csv(ROOT / 'km_table.csv', index=False)
-    plt.rcParams.update({'font.size': 11, 'axes.spines.top': False, 'axes.spines.right': False, 'svg.fonttype': 'none'})
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(14, 5.4))
-    bins = np.arange(.5, 61.5, 1)
-    ax.hist(completed.duration, bins=bins, density=True, alpha=.7, color='#5278bf', label='Actual completers')
-    ax.hist(reconstructed.duration, bins=bins, density=True, histtype='step', linewidth=2.5, color='#8a6bb5', label='All observed threshold crossings')
-    ax.set(title='Who reaches the target?', xlabel='Battles to observed threshold', ylabel='Density')
-    ax.legend(fontsize=9)
-    ax.text(.02, .97, f'{(~players.event).sum():,} players never crossed\nwithin the observation window', transform=ax.transAxes, va='top', fontsize=9)
-    bx.step(curve.battle, 1 - curve.survival, where='post', color='#5278bf', lw=2.5, label='Kaplan–Meier estimate')
-    bx.fill_between(curve.battle.to_numpy(), 1-curve.upper.to_numpy(), 1-curve.lower.to_numpy(), step='post', color='#8a6bb5', alpha=.2, label='95% pointwise CI')
-    bx.axhline(.5, color='gray', ls='--', lw=1)
-    bx.set(title='Estimated completion across the cohort', xlabel='Battles', ylabel='Estimated completion probability', ylim=(0, 1), xlim=(0, 60))
-    bx.legend(fontsize=9, loc='lower right')
-    fig.suptitle('The players missing from the quest dashboard', fontsize=16, fontweight='bold')
-    fig.text(.1, -.01, 'Synthetic data · Histogram excludes censored observations · KM assumes non-informative censoring', fontsize=9)
+    print(scenarios.to_string(index=False))
+    plt.rcParams.update({'font.size':11, 'axes.spines.top':False, 'axes.spines.right':False, 'svg.fonttype':'none'})
+    fig,(ax,bx)=plt.subplots(1,2,figsize=(14,5.2))
+    ax.plot(scenarios.completion_share_pct, scenarios.completer_median_battles, 'o-', color='#5278bf', alpha=.7, lw=2.5, label='Median among completers')
+    ax.axhline(full_median, color='#8a6bb5', alpha=.7, ls='--', lw=2, label=f'Full cohort median: {full_median:g}')
+    ax.set(xlabel='Share completing quest (%)', ylabel='Battles to target', title='The faster players finish, the easier it looks', xticks=SHARES)
+    ax.legend(fontsize=9, loc='lower right')
+    bx.bar(scenarios.completion_share_pct.astype(str), scenarios.relative_underestimate_pct, color='#8a6bb5', alpha=.7)
+    bx.set(xlabel='Share completing quest (%)', ylabel='Underestimate vs full median (%)', title='Error from completer-only analysis', ylim=(0,100))
+    fig.suptitle('Survivorship bias across completion rates', fontsize=16, fontweight='bold')
+    fig.text(.10,-.01,'Synthetic data · Completers are selected as the fastest players · Causal effect not estimated',fontsize=9)
     fig.tight_layout()
-    fig.savefig(ROOT / 'quest_analysis.svg', bbox_inches='tight')
+    fig.savefig(ROOT/'quest_analysis.svg', bbox_inches='tight')
 
 
 if __name__ == '__main__':
