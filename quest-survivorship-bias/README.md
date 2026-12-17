@@ -10,7 +10,7 @@ An apparently easy quest can hide a very different experience for players who di
 
 ## The question behind the dashboard
 
-A quest asks players to deal **10,000 damage**. The standard dashboard reports the number of battles between quest availability and completion, using only players who completed it. That is a useful measure of **completion speed among completers**, but it cannot describe everyone exposed to the quest.
+A quest asks players to deal **10,000 damage**. The standard dashboard reports the number of battles between quest availability and completion, using only players who completed it. That is a useful measure of **completion speed among completers**, but it cannot describe everyone exposed to the quest. The product risk is real: the team may label a quest easy, set its target or deadline accordingly, and leave a large share of entrants unable to finish. Whether that happens must be measured and tested, not inferred from the curve alone.
 
 This is the problem in the familiar [drowning child meme](https://knowyourmeme.com/memes/mother-ignoring-kid-drowning-in-a-pool): the dashboard pays attention to the players who made it, while players who did not are left out of view.
 
@@ -18,7 +18,7 @@ There is a parallel with Abraham Wald's work on aircraft returning from missions
 
 ## The experiment
 
-We simulate 2,000 eligible players and a sequence of battle damage events. Every player has a 5–20 battle observation horizon. Players with higher simulated damage are more likely to participate in the quest. A participant is marked as an actual completer when their cumulative logged damage reaches the target. Participation and the damage distribution are illustrative assumptions, not empirical claims.
+We simulate 2,000 eligible players and a sequence of battle damage events. Every player has a 20–60 battle observation horizon. Players with higher simulated damage are more likely to participate in the quest. A participant is marked as an actual completer when their cumulative logged damage reaches the target. Participation and the damage distribution are illustrative assumptions, not empirical claims. The synthetic damage parameters were deliberately adjusted to produce a 30-battle Kaplan–Meier median; they are not calibrated to real players.
 
 We compare three different questions:
 
@@ -35,14 +35,14 @@ The reconstruction and Kaplan–Meier share an outcome: the first observed thres
 | Measure | Result |
 |---|---:|
 | Eligible players | 2,000 |
-| Actual completers | 859 |
-| Median battles among actual completers | 5 |
-| Players with an observed reconstructed crossing | 1,517 |
-| Median battles among observed crossings | 7 |
-| Players without an observed crossing | 483 |
-| Kaplan–Meier estimated median to reconstructed crossing | 8 |
+| Actual completers | 778 |
+| Median battles among actual completers | 22 |
+| Players with an observed reconstructed crossing | 1,313 |
+| Median battles among observed crossings | 24 |
+| Players without an observed crossing | 687 |
+| Kaplan–Meier estimated median to reconstructed crossing | 30 |
 
-The 5-battle median answers a narrower question than the 8-battle estimate. The comparison is illustrative: different endpoints and assumptions contribute to the gap. The synthetic example was deliberately designed to demonstrate selection and must not be generalized as a real-world effect size.
+The 22-battle median answers a narrower question than the 30-battle estimate. The comparison is illustrative: different endpoints and assumptions contribute to the gap. The synthetic example was deliberately designed to demonstrate selection and must not be generalized as a real-world effect size.
 
 ## How the reconstruction works
 
@@ -72,7 +72,7 @@ Players may change modes or behavior when a quest is active. Therefore the recon
 
 ## Product application
 
-Use this analysis to identify quests where the completer dashboard misses a large group of eligible players, and compare patterns for players with different experience or skill. Investigate friction through progression logs and player research, then test changes to thresholds, quest clarity or alternative paths. These are hypotheses for validation, not established causal conclusions.
+Use this analysis to identify quests where the completer dashboard misses a large group of eligible players, and compare patterns for players with different experience or skill. A low completer-only median can create false confidence, leading the team to choose a quest target that excludes a large fraction of entrants. Measure the entry funnel, eligible players, starts, completion by deadline, unfinished progress, retention and reasons for exit; distinguish quest abandonment from game churn. Investigate friction through progression logs and player research, then test changes to thresholds, quest clarity or alternative paths. These are hypotheses for validation, not established causal conclusions.
 
 ## Run locally
 
