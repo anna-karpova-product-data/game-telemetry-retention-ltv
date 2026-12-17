@@ -17,10 +17,10 @@ def simulate(seed=42, n=2000):
         # Observation ends at a fixed battle horizon. Actual participation is
         # less likely among lower-performing players (an illustrative selection).
         participating = rng.random() < 1 / (1 + np.exp(-2.0 * np.log(skill)))
-        horizon = int(rng.integers(5, 21))
+        horizon = int(rng.integers(20, 61))
         total = 0
         for battle in range(1, horizon + 1):
-            damage = int(rng.gamma(4, 350 * skill))
+            damage = int(rng.gamma(4, 86 * skill))
             total += damage
             rows.append((player, group, participating, battle, damage, total))
     return pd.DataFrame(rows, columns=['player_id', 'segment', 'participating', 'battle', 'damage', 'cumulative_damage'])
@@ -83,7 +83,7 @@ def main():
     curve.to_csv(ROOT / 'km_table.csv', index=False)
     plt.rcParams.update({'font.size': 11, 'axes.spines.top': False, 'axes.spines.right': False, 'svg.fonttype': 'none'})
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(14, 5.4))
-    bins = np.arange(.5, 21.5, 1)
+    bins = np.arange(.5, 61.5, 1)
     ax.hist(completed.duration, bins=bins, density=True, alpha=.7, color='#5278bf', label='Actual completers')
     ax.hist(reconstructed.duration, bins=bins, density=True, histtype='step', linewidth=2.5, color='#8a6bb5', label='All observed threshold crossings')
     ax.set(title='Who reaches the target?', xlabel='Battles to observed threshold', ylabel='Density')
@@ -92,7 +92,7 @@ def main():
     bx.step(curve.battle, 1 - curve.survival, where='post', color='#5278bf', lw=2.5, label='Kaplan–Meier estimate')
     bx.fill_between(curve.battle.to_numpy(), 1-curve.upper.to_numpy(), 1-curve.lower.to_numpy(), step='post', color='#8a6bb5', alpha=.2, label='95% pointwise CI')
     bx.axhline(.5, color='gray', ls='--', lw=1)
-    bx.set(title='Estimated completion across the cohort', xlabel='Battles', ylabel='Estimated completion probability', ylim=(0, 1), xlim=(0, 20))
+    bx.set(title='Estimated completion across the cohort', xlabel='Battles', ylabel='Estimated completion probability', ylim=(0, 1), xlim=(0, 60))
     bx.legend(fontsize=9, loc='lower right')
     fig.suptitle('The players missing from the quest dashboard', fontsize=16, fontweight='bold')
     fig.text(.1, -.01, 'Synthetic data · Histogram excludes censored observations · KM assumes non-informative censoring', fontsize=9)
